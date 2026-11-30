@@ -1244,6 +1244,13 @@ Calendar.app and an Elgato Stream Deck:
 - The settings window's sidebar and its sections, World clocks with its
   preview, and the Call apps page, through the preview builds.
 
+**In use on a real Mac (21–30 Nov 2026, 2.9.1 and 2.10):** no video
+freezing in Teams through a week of real calls. It had been freezing while
+the wall drew on every display refresh: about 0.9 of a core all day for Busy
+Bar Sign, with WindowServer at 22–45%, on the author's Mac Studio. Drawing
+only when something moves (2.8.8) and reading Teams and Zoom lightly (2.8.9)
+took Busy Bar Sign to 7–18% of a core during Teams calls on the same Mac.
+
 **Checked on a real Mac (25 Nov 2026, 2.10 preview):** CAMERA ON and
 CAMERA OFF and the tally on a real Zoom meeting and a real Teams call,
 turning video on and off with each app's own button. In a Teams test call
