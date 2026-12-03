@@ -106,5 +106,20 @@ for pitch in [10, 16, 20, 32] {
 }
 print("the LEDs stay on the case's face as they move:", onFace ? "yes" : "NO")
 if !onFace { ok = false }
+// The camera's light (2.11): its channel on the face, under the rim and centred
+// under the control strip, clear of the LEDs at the top of their orbit (their
+// field starts 56 down and moves up to 16); the pipe inside the channel; the
+// reflection centred on its bottom lip; the wash centred above it, on the wall.
+let ch = BarGeometry.channel, pipe = BarGeometry.tallyPipe
+let reflection = BarGeometry.tallyReflection, wash = BarGeometry.tallyWash
+var lowest: CGFloat = 0
+for pitch in [10, 15, 16, 20, 32] { lowest = min(lowest, CGFloat(-(pitch / 2)) * 32 / CGFloat(pitch)) }
+let tallyFits = ch.minY >= 10 && ch.maxY <= 56 + lowest && ch.midX == 1920 && ch.minX == 1290 && ch.maxX == 2550
+    && ch.contains(pipe) && pipe.midX == 1920
+    && reflection.midX == 1920 && reflection.midY == ch.maxY && reflection.minX >= pipe.minX && reflection.maxX <= pipe.maxX
+    && wash.midX == 1920 && wash.midY < 0
+print(String(format: "the camera's light: channel %.0f x %.0f, %.0f clear of the LEDs at the top of their orbit; fits: %@",
+             ch.width, ch.height, 56 + lowest - ch.maxY, tallyFits ? "yes" : "NO"))
+if !tallyFits { ok = false }
 print(ok ? "\nall layouts pixel-exact" : "\nLAYOUT PROBLEMS ABOVE")
 exit(ok ? 0 : 1)

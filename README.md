@@ -907,7 +907,7 @@ So from 2.8.9 the app asks as lightly as it can:
 
 ## On camera
 
-![CAMERA ON across the bar, then ON A CALL with the green tally light lit in the case's sensor notch, then CAMERA OFF and the tally out](docs/busy-bar-camera.gif)
+![CAMERA ON across the bar, then ON A CALL with the green tally light lit along the top of the case, then CAMERA OFF and the tally out](docs/busy-bar-camera.gif)
 
 From 2.10. With people in the room on a video call, they need to know
 they're in shot. The sign follows the camera — any camera on the Mac, from
@@ -923,8 +923,8 @@ button can't be found, the camera itself is used, and Settings ▸ Call apps
 - **ON A CALL stays the resting state**, as before, camera or not.
 - **The camera comes on during a call**: the sign says **CAMERA ON** across
   the bar for about 3.4 seconds, with the usual wave, then goes back to ON A
-  CALL. A green **tally light** in the case's sensor notch, at the top,
-  comes on with it, and breathes — full to a third and back, once every 4
+  CALL. A green **tally light** along the top of the case, under the
+  control strip, comes on with it, and breathes — full to a third and back, once every 4
   seconds, never blinking — for as long as the camera's on. While you're
   muted it holds steady, as the slashed mic flashes.
 - **Join with the camera already on**: the call's own announcement says
@@ -945,11 +945,16 @@ button can't be found, the camera itself is used, and Settings ▸ Call apps
 - The local API says it too: `"camera": true` while the tally's lit, and
   `"cameraCue"` for the last change announced.
 
-Worth knowing: the tally is small by design — the sensor notch is 180 × 18
-pixels on a 4K screen, about 7 cm by 7 mm on a 65-inch TV, plus its glow.
-CAMERA ON is what catches the eye; the tally is the reminder. Its breathing
-runs in Core Animation, on the case, so it doesn't make the LED panel
-redraw. An app other than Teams that kept the camera open with your
+From 2.11 the tally runs along the top of the case: a channel 1260 × 28
+pixels on a 4K screen — about 47 cm by 1 cm on a 65-inch TV, seven times
+the width of the 180 × 18 sensor notch it was in before — exactly under the
+control strip, and 2 pixels clear of the LEDs at the top of their orbit
+(`Checks/geometry`). It's drawn with depth: a light pipe set back in a dark
+channel, shaded under the rim, its reflection on the face below, and on the
+wall a soft wash on the wall above the case (not in the floating window,
+which has no wall). CAMERA ON is what catches the eye; the tally is the
+reminder you can see from across the room. Its breathing runs in Core
+Animation, on the case, so it doesn't make the LED panel redraw. An app other than Teams that kept the camera open with your
 video off would keep the tally lit: Zoom lets it go, and so does Teams in
 a real call (both checked on a real Mac); Meet, FaceTime and WhatsApp
 haven't been checked yet.
@@ -1112,7 +1117,9 @@ errors or warnings in its code.
   and 2×, with the whole device inside the window. (This check caught a real bug.)
   **The orbit** steps a pixel at a time, stays within an LED and visits every
   position evenly at nine pitches, and at its furthest the wide bar's LEDs
-  stay on the case's face (which they don't with smaller corners).
+  stay on the case's face (which they don't with smaller corners). The
+  camera's light (2.11) sits under the control strip, inside the face, and
+  clear of the LEDs at the top of their orbit.
 - **A frame takes under 3 ms** for the wide bar at 4K in the worst case, and
   under 1 ms for the stacked layout at 960 × 540, on four slow virtual
   cores — the display allows 16.7 ms.
@@ -1262,7 +1269,8 @@ and red OFF in a call. And the bold announcements. **Not yet:** the Camera
 key in FaceTime, WhatsApp and Meet (their camera buttons' names are
 expected, not seen — **Inspect meeting controls** during a call lists what
 the key would press), the stacked layout's dot and the screen saver on a
-real call, and the tally on the floating window.
+real call, and the tally on the floating window. The wider tally (2.11),
+its depth and the wash on the wall haven't been seen on a real Mac yet.
 
 **Checked on a real Mac (21 Nov 2026, 2.9.1):** the Leave key on a real
 Stream Deck putting the sign straight back. In a Teams call in the

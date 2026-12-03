@@ -128,4 +128,21 @@ struct BarGeometry {
     /// The LEDs' corners in the wide layout, in 4K pixels: rounded, so that
     /// moving half an LED they stay inside the case's rounded face.
     static let fieldCorner: CGFloat = 40
+
+    // MARK: - The camera's light
+
+    /*
+     * The tally, along the top of the face (from 2.11; before, the 180 x 18
+     * sensor notch): a channel 1260 x 28, exactly under the control strip on
+     * top of the case (1290-2550), from the rim down to 2 short of where the
+     * LEDs reach at the top of their orbit (56 - 16); a light pipe set back
+     * in it; the pipe's reflection on the face, centred on the channel's
+     * bottom lip; and on the wall, a wash on the wall above the case. In 4K
+     * pixels from the top-left of the case. Each glow is an ellipse filling
+     * its rectangle, so it reads the same whichever way a layer's y runs.
+     */
+    static let channel = CGRect(x: 1290, y: 10, width: 1260, height: 28)
+    static let tallyPipe = CGRect(x: 1300, y: 12, width: 1240, height: 22)
+    static let tallyReflection = CGRect(x: 1325, y: 16, width: 1190, height: 44)
+    static let tallyWash = CGRect(x: 1040, y: -230, width: 1760, height: 320)
 }
