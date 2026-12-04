@@ -53,11 +53,13 @@ struct BarDisplayView: View {
                 // the stacked layout is just the LEDs: small screens have their own bezel
                 if layout == .wide {
                     DeviceBody(g: g, castsShadow: style == .wall)
-                    // a camera on during the call: the tally, in the sensor notch
+                    // a camera on during the call: the tally, a light pipe in the channel along the top of the
+                    // face, its reflection on the face below, and on the wall a wash on the wall above
                     let tally: TallyLight.Mode = !bar.camera.on ? .off : bar.state == .callMuted ? .steady : .breathing
-                    TallyLight(mode: tally, u: g.u)
-                        .frame(width: g.rect(1838, 10, 164, 15).width, height: g.rect(1838, 10, 164, 15).height)
-                        .offset(x: g.rect(1838, 10, 164, 15).minX, y: g.rect(1838, 10, 164, 15).minY)
+                    if style == .wall { tallyPart(.wash, tally, g) }
+                    tallyPart(.reflection, tally, g)
+                    tallyPart(.pipe, tally, g)
+                    RimShade(g: g)
                 }
                 // the wall's LEDs move inside the case on rounded corners, and rest when nothing's going on
                 LEDPanelView(model: bar, pitchPixels: g.pitchPixels, layout: layout, rests: style == .wall, paused: dark,
@@ -90,48 +92,123 @@ extension BarDisplayView {
         bar.moment = moment
         bar.update(state, cameraOn: status.camera)
     }
+
+    /// One part of the camera's light, where BarGeometry puts it.
+    private func tallyPart(_ part: TallyLight.Part, _ mode: TallyLight.Mode, _ g: BarGeometry) -> some View {
+        let r = g.rect(part.rect.minX, part.rect.minY, part.rect.width, part.rect.height)
+        return TallyLight(mode: mode, part: part, u: g.u)
+            .frame(width: r.width, height: r.height)
+            .offset(x: r.minX, y: r.minY)
+    }
+}
+
+/// The rim's shadow across the top of the light pipe: drawn over it, lit or
+/// not (black on the channel's black when it's off), and never breathing.
+private struct RimShade: View {
+    let g: BarGeometry
+
+    var body: some View {
+        let p = BarGeometry.tallyPipe, r = g.rect(p.minX, p.minY, p.width, p.height)
+        RoundedRectangle(cornerRadius: TallyLightView.corner * g.u)
+            .fill(LinearGradient(stops: [
+                .init(color: .black.opacity(0.32), location: 0),
+                .init(color: .black.opacity(0.08), location: 0.25),
+                .init(color: .black.opacity(0), location: 0.38)
+            ], startPoint: .top, endPoint: .bottom))
+            .frame(width: r.width, height: r.height)
+            .offset(x: r.minX, y: r.minY)
+            .allowsHitTesting(false)
+    }
 }
 
 /*
- * The camera's tally light, in the case's sensor notch at top centre: green,
- * as the light beside a Mac's camera, while a camera's on during the call.
- * It fades in and out over 0.9 s, and breathes — full to a third and back,
- * one breath every 4 s, never blinking — or holds steady while you're muted,
- * when the slashed mic flashes. Core Animation runs it in the window server,
- * so it never wakes the LED panel. (The stacked layout has no case: there
- * the tally is a dot in the LEDs, BarEngine.drawStackedTally.)
+ * The camera's tally light, green as the light beside a Mac's camera, while
+ * a camera's on during the call. From 2.11 it runs along the top of the face
+ * (2.10's was the sensor notch, 180 x 18, too small to see across a room), in
+ * three parts, each a view where BarGeometry puts it: a light pipe in the
+ * channel under the control strip, its reflection on the glossy face below,
+ * and on the wall, a wash on the wall above the case. They fade in and out
+ * together over 0.9 s, and breathe together — full to a third and back, one
+ * breath every 4 s, never blinking — or hold steady while you're muted, when
+ * the slashed mic flashes. Core Animation runs it all in the window server,
+ * so it never wakes the LED panel. Each part is the same top to bottom (the pipe's gradient, the
+ * glows' ellipses), so it draws the same whichever way a layer's y runs; the
+ * rim's shade across the pipe's top is SwiftUI's (RimShade). (The stacked
+ * layout has no case: there the tally is a dot in the LEDs,
+ * BarEngine.drawStackedTally.)
  */
 struct TallyLight: NSViewRepresentable {
     enum Mode: Equatable { case off, breathing, steady }
+    /// The light pipe in the channel, its reflection on the face below, or the wash on the wall above.
+    enum Part {
+        case pipe, reflection, wash
+        /// Where it goes, in 4K pixels from the top-left of the case.
+        var rect: CGRect {
+            switch self {
+            case .pipe: return BarGeometry.tallyPipe
+            case .reflection: return BarGeometry.tallyReflection
+            case .wash: return BarGeometry.tallyWash
+            }
+        }
+    }
     let mode: Mode
+    let part: Part
     /// Points per 4K pixel (BarGeometry.u).
     let u: CGFloat
 
-    func makeNSView(context: Context) -> TallyLightView { TallyLightView() }
+    func makeNSView(context: Context) -> TallyLightView { TallyLightView(part: part) }
     func updateNSView(_ view: TallyLightView, context: Context) { view.show(mode, u: u) }
 }
 
 final class TallyLightView: NSView {
-    /// Fades in and out; the lamp inside it breathes.
+    /// Fades in and out; `pulse` inside it breathes; what's lit is inside that.
     private let glow = CALayer()
-    private let lamp = CALayer()
+    private let pulse = CALayer()
+    /// The pipe's glow, cast from a rounded rectangle (the pipe only).
+    private let halo = CALayer()
+    /// The pipe's light, or the reflection's or the wash's ellipse.
+    private let light = CAGradientLayer()
+    private let part: TallyLight.Part
     private var mode: TallyLight.Mode = .off
-    private static let green = NSColor(srgbRed: 0.224, green: 0.894, blue: 0.435, alpha: 1).cgColor
+    /// Points per 4K pixel.
+    private var u: CGFloat = 0
     static let breath: CFTimeInterval = 4, fade: CFTimeInterval = 0.9, low: Float = 0.3
+    /// The pipe's corners, in 4K pixels.
+    static let corner: CGFloat = 10
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(part: TallyLight.Part) {
+        self.part = part
+        super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
         glow.opacity = 0
         glow.masksToBounds = false
-        lamp.backgroundColor = Self.green
-        lamp.shadowColor = Self.green
-        lamp.shadowOpacity = 1
-        lamp.shadowOffset = .zero
-        // its bottom corners rounded, as the notch's (a layer's y runs up)
-        lamp.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        glow.addSublayer(lamp)
+        pulse.masksToBounds = false
+        switch part {
+        case .pipe:
+            // a light pipe: brightest along its middle, falling away evenly to its edges
+            let stops: [UInt32] = [0x2CC75D, 0x4CEE82, 0xC6FFD8, 0x4CEE82, 0x2CC75D]
+            light.colors = stops.map { Self.srgb($0) }
+            light.locations = [0, 0.25, 0.5, 0.75, 1]
+            light.startPoint = CGPoint(x: 0.5, y: 0)
+            light.endPoint = CGPoint(x: 0.5, y: 1)
+            light.masksToBounds = true
+            halo.backgroundColor = Self.green(1)
+            halo.shadowColor = Self.green(1)
+            halo.shadowOpacity = 1
+            halo.shadowOffset = .zero
+            pulse.addSublayer(halo)
+        case .reflection, .wash:
+            // an ellipse filling the view, from its middle
+            let peak: CGFloat = part == .reflection ? 0.34 : 0.22
+            light.type = .radial
+            light.colors = [Self.green(peak), Self.green(peak * 0.36), Self.green(0)]
+            light.locations = [0, 0.5, 1]
+            light.startPoint = CGPoint(x: 0.5, y: 0.5)
+            light.endPoint = CGPoint(x: 1, y: 1)
+        }
+        pulse.addSublayer(light)
+        glow.addSublayer(pulse)
         layer?.addSublayer(glow)
     }
 
@@ -144,16 +221,25 @@ final class TallyLightView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         glow.frame = bounds
-        lamp.frame = glow.bounds
+        pulse.frame = bounds
+        light.frame = bounds
+        if part == .pipe {
+            // (a rounded rectangle's corners may be at most half its sides)
+            let r = min(Self.corner * u, bounds.width / 2, bounds.height / 2)
+            light.cornerRadius = r
+            halo.frame = bounds
+            halo.cornerRadius = r
+            halo.shadowRadius = 22 * u
+            halo.shadowPath = CGPath(roundedRect: bounds, cornerWidth: r, cornerHeight: r, transform: nil)
+        }
         CATransaction.commit()
     }
 
     func show(_ next: TallyLight.Mode, u: CGFloat) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        lamp.cornerRadius = 8 * u
-        lamp.shadowRadius = 22 * u
-        CATransaction.commit()
+        if u != self.u {
+            self.u = u
+            needsLayout = true
+        }
         guard next != mode else { return }
         let was = mode
         mode = next
@@ -178,11 +264,27 @@ final class TallyLightView: NSView {
             breathe.autoreverses = true
             breathe.repeatCount = .infinity
             breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            lamp.add(breathe, forKey: "breathe")
+            // The pipe, its reflection and the wash are told together, so they start together. Coming on,
+            // they also keep a 4-second beat (the fade in hides where in the breath it starts); unmuting,
+            // they start at full, where the steady light was, with no jump.
+            if was == .off {
+                let now = pulse.convertTime(CACurrentMediaTime(), from: nil)
+                breathe.beginTime = now - now.truncatingRemainder(dividingBy: Self.breath)
+            }
+            pulse.add(breathe, forKey: "breathe")
         } else if next == .steady {
-            lamp.removeAnimation(forKey: "breathe")
+            pulse.removeAnimation(forKey: "breathe")
         }
-        // off: the lamp keeps breathing as the light fades out
+        // off: it keeps breathing as the light fades out
+    }
+
+    private static func green(_ alpha: CGFloat) -> CGColor {
+        NSColor(srgbRed: 0.224, green: 0.894, blue: 0.435, alpha: alpha).cgColor
+    }
+
+    private static func srgb(_ hex: UInt32) -> CGColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: 1).cgColor
     }
 }
 
@@ -255,10 +357,31 @@ private struct DeviceBody: View {
                             ], startPoint: .top, endPoint: .bottom))
                     )
             }
-            // the light-sensor notch at top centre
-            part(1830, 10, 180, 18) {
-                UnevenRoundedRectangle(bottomLeadingRadius: 10 * g.u, bottomTrailingRadius: 10 * g.u)
-                    .fill(grey(0x0D0D0E))
+            // the channel along the top of the face, under the control strip, where the camera's light sits
+            // (TallyLight): the rim shades its top, its floor falls away into black, its ends into shadow,
+            // and its bottom lip catches the light
+            let c = BarGeometry.channel
+            part(c.minX, c.minY, c.width, c.height) {
+                let shape = UnevenRoundedRectangle(bottomLeadingRadius: 14 * g.u, bottomTrailingRadius: 14 * g.u)
+                shape
+                    .fill(LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: grey(0x060607), location: 0.45),
+                        .init(color: grey(0x0F0F11), location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .overlay(shape.fill(LinearGradient(colors: [.black.opacity(0.95), .black.opacity(0)],
+                                                       startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45))))
+                    .overlay(shape.fill(LinearGradient(stops: [
+                        .init(color: .black.opacity(0.8), location: 0),
+                        .init(color: .black.opacity(0), location: 8 / c.width),
+                        .init(color: .black.opacity(0), location: 1 - 8 / c.width),
+                        .init(color: .black.opacity(0.8), location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.white.opacity(0.09))
+                            .frame(height: 1.5 * g.u)
+                            .padding(.horizontal, 14 * g.u)
+                    }
             }
         }
     }

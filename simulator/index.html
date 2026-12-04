@@ -31,8 +31,8 @@
     overflow:hidden}
   .monitor:fullscreen{border-radius:0;box-shadow:none;width:100vw!important;height:100vh!important;background:#000}
   /* The device, black edition, drawn in 4K pixels times --s. After the
-     firmware's own bezel art: glossy black face in a thin metal rim, a
-     sensor notch, and the controls along the top. */
+     firmware's own bezel art: glossy black face in a thin metal rim, and the
+     controls along the top; a channel under them for the camera's light. */
   .device{position:absolute;--u:calc(var(--s) * 1px)}
   .device > *{position:absolute}
   .case{border-radius:calc(var(--u) * 96);
@@ -42,18 +42,38 @@
     box-shadow:inset 0 calc(var(--u) * 2) calc(var(--u) * 3) rgba(0,0,0,.9)}
   .face::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
     background:linear-gradient(180deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,0) 32%,rgba(255,255,255,0) 80%,rgba(255,255,255,.025) 100%)}
-  /* the camera's tally, in the sensor notch: green while a camera's on during the call, breathing
-     every 4 s, steady while muted (TallyLight in Sources/Bar/BarDisplayView.swift) */
-  .tally{border-radius:0 0 calc(var(--u) * 8) calc(var(--u) * 8);opacity:0;transition:opacity .9s ease;pointer-events:none}
+  /* the camera's tally (TallyLight in Sources/Bar/BarDisplayView.swift; BarGeometry.channel and
+     tally*): green while a camera's on during the call. A light pipe, 1240 x 22, set back in the channel
+     along the top of the face; its reflection on the face below, an ellipse centred on the channel's
+     bottom lip; and on the wall, a wash on the wall above the case. They fade in and out together
+     over 0.9 s and breathe together every 4 s, or hold steady while muted. */
+  .tally{opacity:0;transition:opacity .9s ease;pointer-events:none}
   .tally.on{opacity:1}
-  .tally i{position:absolute;inset:0;border-radius:inherit;background:#39e46f;
-    box-shadow:0 0 calc(var(--u) * 14) calc(var(--u) * 3) #39e46f,0 0 calc(var(--u) * 70) calc(var(--u) * 14) rgba(57,228,111,.45);
-    animation:breathe 4s ease-in-out infinite}
-  .tally.steady i{animation:none}
+  .tally > i{position:absolute;inset:0;animation:breathe 4s ease-in-out infinite}
+  .tally.steady > i{animation:none}
   @keyframes breathe{0%,100%{opacity:1}50%{opacity:.3}}
-  @media (prefers-reduced-motion: reduce){.tally i{animation:none}}
-  .sensor{background:#0d0d0e;border-radius:0 0 calc(var(--u) * 10) calc(var(--u) * 10);
-    box-shadow:inset 0 calc(var(--u) * -1) 0 rgba(255,255,255,.05)}
+  @media (prefers-reduced-motion: reduce){.tally > i{animation:none}}
+  .tally b{position:absolute;display:block}
+  .tally .pipe{inset:0;border-radius:calc(var(--u) * 10);
+    background:linear-gradient(180deg,#2cc75d 0%,#4cee82 25%,#c6ffd8 50%,#4cee82 75%,#2cc75d 100%);
+    box-shadow:0 0 calc(var(--u) * 14) calc(var(--u) * 4) rgba(57,228,111,.95),0 0 calc(var(--u) * 70) calc(var(--u) * 16) rgba(57,228,111,.45)}
+  /* BarGeometry.tallyReflection and tallyWash, from the pipe's top-left (1300, 12) */
+  .tally .reflect{left:calc(var(--u) * 25);top:calc(var(--u) * 4);width:calc(var(--u) * 1190);height:calc(var(--u) * 44);
+    background:radial-gradient(closest-side,rgba(57,228,111,.34),rgba(57,228,111,.12) 50%,rgba(57,228,111,0))}
+  .tally .wash{left:calc(var(--u) * -260);top:calc(var(--u) * -242);width:calc(var(--u) * 1760);height:calc(var(--u) * 320);
+    background:radial-gradient(closest-side,rgba(57,228,111,.22),rgba(57,228,111,.08) 50%,rgba(57,228,111,0))}
+  .floating .tally .wash{display:none}
+  /* the rim's shadow across the top of the pipe, lit or not (RimShade) */
+  .rimshade{border-radius:calc(var(--u) * 10);pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,0,0,.32) 0%,rgba(0,0,0,.08) 25%,rgba(0,0,0,0) 38%)}
+  /* the channel, 1260 x 28 under the control strip: the rim shades its top, its floor falls away
+     into black, its ends into shadow, and its bottom lip catches the light */
+  .sensor{border-radius:0 0 calc(var(--u) * 14) calc(var(--u) * 14);
+    background:linear-gradient(180deg,rgba(0,0,0,.95) 0%,rgba(0,0,0,0) 45%),
+      linear-gradient(90deg,rgba(0,0,0,.8) 0,rgba(0,0,0,0) calc(var(--u) * 8),rgba(0,0,0,0) calc(100% - var(--u) * 8),rgba(0,0,0,.8) 100%),
+      linear-gradient(180deg,#000 0%,#060607 45%,#0f0f11 100%)}
+  .sensor::after{content:"";position:absolute;left:calc(var(--u) * 14);right:calc(var(--u) * 14);bottom:0;height:calc(var(--u) * 1.5);
+    background:rgba(255,255,255,.09)}
   .knob{border-radius:calc(var(--u) * 14) calc(var(--u) * 14) 0 0;
     background:linear-gradient(90deg,#141517 0%,#34373b 24%,#26282b 46%,#161719 78%,#0f1011 100%)}
   .knob::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--u) * 7);border-radius:inherit;
@@ -234,7 +254,8 @@
       <div class="case" id="case"></div>
       <div class="face" id="face"></div>
       <div class="sensor" id="sensor"></div>
-      <div class="tally" id="tally"><i></i></div>
+      <div class="tally" id="tally"><i><b class="wash"></b><b class="reflect"></b><b class="pipe"></b></i></div>
+      <div class="rimshade" id="rimshade"></div>
       <div class="window" id="window"><canvas id="leds" role="img" aria-label="LED status bar"></canvas></div>
     </div>
   </div>
@@ -552,8 +573,10 @@
     ['knob-r', 3150, -TOP, 360, TOP + 6],
     ['case', 0, 0, SCREEN_W, CASE_H],
     ['face', METAL, METAL, SCREEN_W - METAL * 2, CASE_H - METAL * 2],
-    ['sensor', SCREEN_W / 2 - 90, METAL, 180, 18],
-    ['tally', SCREEN_W / 2 - 82, METAL, 164, 15],
+    // the camera's light (BarGeometry.channel, tallyPipe): a channel under the control strip, a pipe set back in it
+    ['sensor', 1290, METAL, 1260, 28],
+    ['tally', 1300, METAL + 2, 1240, 22],
+    ['rimshade', 1300, METAL + 2, 1240, 22],
     ['window', RIM_X, RIM_Y, FIELD_W, FIELD_H]
   ];
 
