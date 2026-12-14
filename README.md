@@ -803,8 +803,9 @@ running (`kAudioProcessPropertyIsRunningInput`, macOS 14.2+). For each one:
 1. **Helpers count as their app.** Browsers and Electron apps capture audio in
    helper processes, so each process is traced to the outermost `.app` it runs
    from: Meet in a Chrome helper counts as Chrome.
-2. **Dictation and audio tools are ignored** — Wispr Flow, superwhisper,
-   MacWhisper, Talon, Krisp, DAWs, OBS — by bundle ID, and dictation tools by
+2. **Dictation, voice-assistant and audio tools are ignored** — Wispr Flow,
+   Claude (a Duet voice conversation isn't a call), superwhisper, MacWhisper,
+   Talon, Krisp, DAWs, OBS — by bundle ID, and dictation tools and Claude by
    name too, in case the bundle ID is one it doesn't know.
 3. **Apple's own processes are ignored** — Siri, Dictation, Live Captions,
    Sound Recognition (which listens all the time) — **except** FaceTime (whose
@@ -828,7 +829,11 @@ Worth knowing:
 - Some apps release the mic when you mute (Slack huddles and Discord, reportedly).
   During a long mute in those, the sign returns to FREE after 10 seconds.
 - The Wispr Flow bundle IDs in the ignore list are best guesses. If dictation
-  lights the sign, use **Microphone ▸ Ignore Wispr Flow** once.
+  lights the sign, use **Microphone ▸ Ignore Wispr Flow** once. Same for
+  Claude: if a Duet conversation lights it, **Microphone ▸ Ignore Claude**.
+- Claude in a browser tab (claude.ai in Chrome or Safari) holds the mic as the
+  browser, which can't be told apart from Meet in the same browser — so that
+  one counts as a call. Use the Claude desktop app for voice.
 - If Core Audio's per-process API ever fails to answer, it falls back to "is
   the default input device in use by anyone" — which can't tell dictation
   from a call. The status line then says "unattributed".

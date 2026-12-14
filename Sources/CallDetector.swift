@@ -39,6 +39,7 @@ enum KnownApps {
     /// sentence.
     static let ignored: Set<String> = [
         "com.wisprflow.flow", "com.wispr.flow", "com.electron.wispr-flow",       // Wispr Flow (verify)
+        "com.anthropic.claudefordesktop", "com.anthropic.claude",                 // Claude, incl. Duet voice (verify 2nd)
         "com.superduper.superwhisper", "com.goodsnooze.MacWhisper",
         "com.prakashjoshipax.VoiceInk", "com.talonvoice.Talon",
         "ai.krisp.krispMac", "com.krisp.app",                                     // Krisp holds the real mic while on
@@ -48,8 +49,10 @@ enum KnownApps {
         "com.rogueamoeba.audiohijack", "com.rogueamoeba.soundsource"
     ]
 
-    /// Dictation tools by name, in case their bundle ID isn't one we know.
-    static let dictationNames = ["wispr", "whisper", "voiceink", "talon", "krisp"]
+    /// Dictation and voice-assistant tools by name, in case their bundle ID
+    /// isn't one we know. "claude" covers a Claude voice conversation (Duet):
+    /// talking to an assistant isn't a call.
+    static let dictationNames = ["wispr", "whisper", "voiceink", "talon", "krisp", "claude"]
 
     /// Apple's own processes don't count — Siri, Dictation, Live Captions,
     /// Sound Recognition (which listens all the time) — except these, which
