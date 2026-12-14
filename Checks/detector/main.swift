@@ -8,6 +8,8 @@ import Foundation
 //   7 s      Zoom lets go                                 -> FREE after 10 s (~17 s)
 //   19-23 s  Wispr Flow dictating, through a helper with
 //            an unfamiliar bundle ID                      -> stays FREE
+//   19-23 s  a Claude voice conversation (Duet), through
+//            a helper with an unfamiliar bundle ID        -> stays FREE
 //   19-35 s  Sound Recognition (Apple, always listening)  -> stays FREE throughout
 //   25-26 s  Zoom, for one second only                    -> too short: stays FREE
 //   28 s     override: Force ON A CALL                    -> ON A CALL at once
@@ -38,6 +40,9 @@ Script.spans = [
     Span(from: 19, to: 23, user: user("com.example.wisprflow.helper", "com.example.wisprflow",
                                       "/Applications/Wispr Flow.app/Contents/Frameworks/Wispr Flow Helper.app/Contents/MacOS/Wispr Flow Helper",
                                       "Wispr Flow")),
+    Span(from: 19, to: 23, user: user("com.example.claude.helper", "com.example.claude",
+                                      "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper",
+                                      "Claude")),
     Span(from: 19, to: 35, user: user(nil, nil, "/System/Library/PrivateFrameworks/SoundAnalysis.framework/soundanalysisd",
                                       "soundanalysisd")),
     Span(from: 25, to: 26, user: zoom),
