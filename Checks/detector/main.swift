@@ -143,7 +143,15 @@ func expect(_ sign: Sign, between a: Double, and b: Double, _ what: String) {
 }
 expect(.call, between: 2.8, and: 3.3, "Zoom should light the sign 2 s after it takes the mic")
 expect(.dnd, between: 16.8, and: 17.3, "when the call ends 10 s after Zoom lets go, Do Not Disturb should return")
-expect(.free, between: 23.9, and: 25.2, "Do Not Disturb should run out at its original time, not be reset by the call")
+// Do Not Disturb runs out 20 s after it was actually turned on, and the sign
+// follows on the detector's next 1 s poll (tolerance 0.1 s): so from when it
+// was turned on, not from the script's 4 s, and up to a poll and a busy
+// runner's lateness after. A reset by the call would land at ~37 s.
+if let on = actedAt["dnd on in call"] {
+    expect(.free, between: on + 19.9, and: on + 21.6, "Do Not Disturb should run out at its original time, not be reset by the call")
+} else {
+    failures.append("Do Not Disturb should run out at its original time (the action never ran)")
+}
 /// A change that should follow an action at once: within 0.2 s of when it actually ran.
 func expectAtOnce(_ sign: Sign, after key: String, _ what: String) {
     guard let t = actedAt[key] else { failures.append(what + " (the action never ran)"); return }
