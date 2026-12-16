@@ -42,7 +42,9 @@ if ! printf 'import Combine\n' | "$SWIFTC" -typecheck - >/dev/null 2>&1; then
 fi
 # (the ${LINK[@]+...} form: macOS's bash 3.2 treats an empty array as unset)
 "$SWIFTC" ${LINK[@]+"${LINK[@]}"} Sources/CallDetector.swift Sources/StatusRules.swift Checks/detector/FakeProbes.swift Checks/detector/main.swift -o "$OUT/detector"
-"$OUT/detector" | tail -1
+# the timeline only when it fails, so a failure shows when each change landed
+if ! "$OUT/detector" >"$OUT/detector.log"; then cat "$OUT/detector.log"; exit 1; fi
+tail -1 "$OUT/detector.log"
 
 echo; echo "== status rules (calendar, mic, controls)"
 node simulator/tools/rules-check.js
