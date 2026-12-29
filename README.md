@@ -61,11 +61,11 @@ simulator's **Stacked layout** button shows this — [more below](#small-screens
 (`BusyBarSign.zip`).
 
 1. Unzip it and drag **Busy Bar Sign** into Applications.
-2. Open it. If the release's notes say it's notarised by Apple, macOS asks
-   once whether to open it: click **Open**. If not ([Signing](#signing)),
-   macOS says it can't check the app for malicious software: click **Done**, then go to
-   System Settings ▸ Privacy & Security, scroll down, and click **Open Anyway**.
-   (Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Busy Bar Sign.app"`.)
+2. Open it. It's signed with an Apple Developer ID and notarised by Apple
+   (from 2.12), so macOS only asks once whether to open it: click **Open**.
+   **Coming from 2.11.1 or earlier?** Those were signed differently, so they
+   can't install this one themselves: do it by hand, this once, and see
+   [Signing](#signing) for the permissions.
 3. The full-screen display opens on your second monitor, and a **controls
    window** opens on your main one. Click the app's Dock icon to bring the
    controls back at any time.
@@ -78,8 +78,8 @@ simulator's **Stacked layout** button shows this — [more below](#small-screens
    same release ([more below](#stream-deck)).
 
 That's the only time you install it by hand: it **updates
-itself** from the latest release, keeping its permissions, with no Open
-Anyway ([Updates](#updates)).
+itself** from the latest release, keeping its permissions
+([Updates](#updates)).
 
 It runs on Apple silicon and Intel Macs with macOS 14.4 or later. Every push
 to `main` rebuilds it on GitHub's Mac runners
@@ -1078,7 +1078,8 @@ In the code:
 ## What's been verified — and what hasn't
 
 **Built on macOS** by GitHub Actions with Xcode 16.4 (Swift 6.1.2): the whole
-app, as a universal (Apple silicon + Intel) binary, ad-hoc signed; no compiler
+app, as a universal (Apple silicon + Intel) binary, signed with an Apple Developer ID and notarised by Apple (from
+2.12), and opened once signed to check it answers; no compiler
 errors or warnings in its code.
 
 **Verified by running**, on macOS by GitHub Actions on every build (`Checks/run.sh`):
@@ -1262,7 +1263,9 @@ Calendar.app and an Elgato Stream Deck:
   (that was found here too).
 - An update installing itself — build 35 to build 36 — with no Open Anyway
   and Accessibility still allowed, both builds signed with the project's
-  certificate.
+  certificate. **Not yet**, from 2.12: an update between two builds signed
+  with the Developer ID, which the app now swaps in itself before it quits,
+  and the calendar under the hardened runtime.
 - Where a meeting is, on the author's own Outlook calendar through the
   preview builds. That is how it was found that a typed location naming
   one of the company's sites, with no room booked, read as OUT ON SITE (it
