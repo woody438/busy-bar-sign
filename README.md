@@ -1068,7 +1068,7 @@ In the code:
 | `Sources/SaverInstaller.swift` | Keeps the screen saver the app carries in `~/Library/Screen Savers`. |
 | `Sources/LocalAPI.swift`, `LocalServer.swift` | The web server on 127.0.0.1 that the Stream Deck plugin and the screen saver ask. |
 | `Sources/Updater.swift`, `UpdateCheck.swift` | Updates: which release is newer, and the download, signature check and swap. |
-| `tools/make-developer-id.sh`, `tools/sign.sh`, `tools/notarize.sh` | Signing with an Apple Developer ID: setting it up, and how CI signs each build and has Apple notarise it. `tools/BusyBarSign.entitlements` is what the app asks of macOS. |
+| `tools/make-developer-id.sh`, `tools/check-signing-secrets.sh`, `tools/sign.sh`, `tools/notarize.sh` | Signing with an Apple Developer ID: setting it up, and how CI signs each build and has Apple notarise it. `tools/BusyBarSign.entitlements` is what the app asks of macOS. |
 | `tools/make-signing-cert.sh` | The project's own self-signed certificate, for signing without a Developer ID. |
 | `streamdeck/` | The Stream Deck plugin: `src/key.js` draws the keys with the simulator's engine; `src/live.js` asks the app once a second for every key; `src/status-action.js`, `src/meeting-actions.js` and `src/away-actions.js` handle presses. |
 | `tools/icon/make_icon.py` | Draws the app icon (`Resources/Assets.xcassets`). |
@@ -1458,6 +1458,9 @@ Developer Program membership:
 - If Apple turns a build down — or the membership has lapsed, or there's a
   new agreement to accept — the build fails with Apple's reasons and nothing
   is published.
+- With only some of the five secrets, or one that isn't what it should be,
+  the build stops at the start and says which
+  (`tools/check-signing-secrets.sh`).
 - The certificate carries the name on the Apple Developer account, and
   anyone with the app can read it.
 - Notarising needs the **hardened runtime**, so every signed build has it.

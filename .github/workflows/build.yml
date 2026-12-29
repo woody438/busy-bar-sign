@@ -23,12 +23,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # on Linux, which starts at once: a secret that's missing or wrong shows before the wait for a Mac
+  secrets:
+    name: Check the signing secrets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/check-signing-secrets.sh
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+
   build:
+    needs: secrets
     runs-on: macos-15
     env:
       # Apple's Developer ID and the key to its notary, once all five are added (tools/make-developer-id.sh)
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.DEVELOPER_ID_PASSWORD != '' && secrets.NOTARY_KEY_P8 != '' && secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER_ID != '' }}
-      PART_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' || secrets.DEVELOPER_ID_PASSWORD != '' || secrets.NOTARY_KEY_P8 != '' || secrets.NOTARY_KEY_ID != '' || secrets.NOTARY_ISSUER_ID != '' }}
       # until then, the project's own certificate (tools/make-signing-cert.sh)
       HAS_SIGNING_CERT: ${{ secrets.SIGNING_CERT_P12 != '' }}
       # each build's number, which the updater compares, and the release it goes to
@@ -76,9 +92,6 @@ jobs:
           P12: ${{ env.HAS_DEVELOPER_ID == 'true' && secrets.DEVELOPER_ID_P12 || secrets.SIGNING_CERT_P12 }}
           PASSWORD: ${{ env.HAS_DEVELOPER_ID == 'true' && secrets.DEVELOPER_ID_PASSWORD || secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          if [ "$HAS_DEVELOPER_ID" != true ] && [ "$PART_DEVELOPER_ID" = true ]; then
-            echo "::warning::Not signed with the Developer ID: it needs all five of DEVELOPER_ID_P12, DEVELOPER_ID_PASSWORD, NOTARY_KEY_P8, NOTARY_KEY_ID and NOTARY_ISSUER_ID"
-          fi
           trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           tools/sign.sh "build/Build/Products/Release/Busy Bar Sign.app" "$RUNNER_TEMP/cert.p12" "$PASSWORD"
