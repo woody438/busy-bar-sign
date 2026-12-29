@@ -26,7 +26,10 @@ jobs:
   build:
     runs-on: macos-15
     env:
-      # the project's signing certificate, once it's been added (tools/make-signing-cert.sh)
+      # Apple's Developer ID and the key to its notary, once all five are added (tools/make-developer-id.sh)
+      HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.DEVELOPER_ID_PASSWORD != '' && secrets.NOTARY_KEY_P8 != '' && secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER_ID != '' }}
+      PART_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' || secrets.DEVELOPER_ID_PASSWORD != '' || secrets.NOTARY_KEY_P8 != '' || secrets.NOTARY_KEY_ID != '' || secrets.NOTARY_ISSUER_ID != '' }}
+      # until then, the project's own certificate (tools/make-signing-cert.sh)
       HAS_SIGNING_CERT: ${{ secrets.SIGNING_CERT_P12 != '' }}
       # each build's number, which the updater compares, and the release it goes to
       BUILD_NUMBER: ${{ github.run_number }}
@@ -65,25 +68,59 @@ jobs:
           swiftc Checks/saver-load/main.swift -o "$RUNNER_TEMP/saver-load"
           "$RUNNER_TEMP/saver-load" "build/Build/Products/Release/Busy Bar Sign.app/Contents/PlugIns/Busy Bar Sign.saver"
 
-      # Signed with the project's certificate, macOS knows each build as the same app,
-      # so Accessibility carries over between updates; ad hoc, each build looks new.
-      - name: Sign with the project's certificate
-        if: env.HAS_SIGNING_CERT == 'true'
+      # Signed with a certificate, macOS knows each build as the same app, so
+      # Accessibility carries over between updates; ad hoc, each build looks new.
+      - name: Sign with the Developer ID, or the project's certificate
+        if: env.HAS_DEVELOPER_ID == 'true' || env.HAS_SIGNING_CERT == 'true'
         env:
-          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
-          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          P12: ${{ env.HAS_DEVELOPER_ID == 'true' && secrets.DEVELOPER_ID_P12 || secrets.SIGNING_CERT_P12 }}
+          PASSWORD: ${{ env.HAS_DEVELOPER_ID == 'true' && secrets.DEVELOPER_ID_PASSWORD || secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          echo "$SIGNING_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          tools/sign.sh "build/Build/Products/Release/Busy Bar Sign.app" "$RUNNER_TEMP/cert.p12" "$SIGNING_CERT_PASSWORD"
-          rm -f "$RUNNER_TEMP/cert.p12"
+          if [ "$HAS_DEVELOPER_ID" != true ] && [ "$PART_DEVELOPER_ID" = true ]; then
+            echo "::warning::Not signed with the Developer ID: it needs all five of DEVELOPER_ID_P12, DEVELOPER_ID_PASSWORD, NOTARY_KEY_P8, NOTARY_KEY_ID and NOTARY_ISSUER_ID"
+          fi
+          trap 'rm -f "$RUNNER_TEMP/cert.p12"' EXIT
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          tools/sign.sh "build/Build/Products/Release/Busy Bar Sign.app" "$RUNNER_TEMP/cert.p12" "$PASSWORD"
 
       - name: Check signing works (no certificate yet, so a throwaway one, on a copy)
-        if: env.HAS_SIGNING_CERT != 'true'
+        if: env.HAS_DEVELOPER_ID != 'true' && env.HAS_SIGNING_CERT != 'true'
         run: |
           PASS=$(tools/make-signing-cert.sh "$RUNNER_TEMP/test.p12")
           ditto "build/Build/Products/Release/Busy Bar Sign.app" "$RUNNER_TEMP/Test.app"
           tools/sign.sh "$RUNNER_TEMP/Test.app" "$RUNNER_TEMP/test.p12" "$PASS"
-          echo "::notice::Signed ad hoc: add SIGNING_CERT_P12 and SIGNING_CERT_PASSWORD (tools/make-signing-cert.sh) so permissions survive updates"
+          echo "::notice::Signed ad hoc: add the Developer ID's secrets (tools/make-developer-id.sh) so it opens anywhere and permissions survive updates"
+
+      # the hardened runtime can stop an app that built and signed perfectly well
+      - name: Check the signed app opens and answers
+        run: |
+          "build/Build/Products/Release/Busy Bar Sign.app/Contents/MacOS/Busy Bar Sign" > "$RUNNER_TEMP/app.log" 2>&1 &
+          APP_PID=$!
+          ANSWER=""
+          for _ in $(seq 30); do
+            ANSWER=$(curl -fsS --max-time 2 http://127.0.0.1:47811/status 2>/dev/null) && break
+            sleep 1
+          done
+          kill "$APP_PID" 2>/dev/null || true
+          wait "$APP_PID" 2>/dev/null || true
+          echo "$ANSWER"
+          if [[ "$ANSWER" != *'"state"'* ]]; then
+            echo "::error::The signed app didn't answer"
+            cat "$RUNNER_TEMP/app.log"
+            exit 1
+          fi
+
+      # Apple scans it and vouches for it, so it opens without Open Anyway
+      - name: Notarise
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
+          echo "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          tools/notarize.sh "build/Build/Products/Release/Busy Bar Sign.app" "$RUNNER_TEMP/notary.p8" "$NOTARY_KEY_ID" "$NOTARY_ISSUER_ID"
 
       - name: Package
         run: |
@@ -93,7 +130,7 @@ jobs:
           lipo -info "$APP/Contents/MacOS/Busy Bar Sign"
           SAVER="$APP/Contents/PlugIns/Busy Bar Sign.saver"                # the screen saver it installs
           codesign --verify --strict --verbose=2 "$SAVER"
-          lipo -info "$SAVER/Contents/MacOS/Busy Bar Sign" | grep -Eq "x86_64 arm64|arm64 x86_64"     # Intel Macs too
+          grep -Eq "x86_64 arm64|arm64 x86_64" <<< "$(lipo -info "$SAVER/Contents/MacOS/Busy Bar Sign")"     # Intel Macs too
           test "$(plutil -extract NSPrincipalClass raw "$SAVER/Contents/Info.plist")" = "BusyBarSignSaverView"
           test "$(plutil -extract CFBundleVersion raw "$SAVER/Contents/Info.plist")" = "$BUILD_NUMBER"
           test -f "$APP/Contents/Resources/AppIcon.icns"                 # the icon made it in
@@ -110,6 +147,18 @@ jobs:
           {"build": $BUILD_NUMBER, "version": "$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")", "commit": "$(echo "${{ github.event.pull_request.head.sha || github.sha }}" | cut -c1-7)", "channel": "$UPDATE_CHANNEL", "plugin": "$(plutil -extract Version raw streamdeck/com.woodall.busybarsign.sdPlugin/manifest.json)"}
           EOF
           cat BusyBarSign.json
+          # how to open it the first time, for the release's notes
+          if [ "$HAS_DEVELOPER_ID" = true ]; then
+            cat > first-open.md <<'EOF'
+          **First open:** it's signed and notarised by Apple. macOS asks once whether to open an app from the internet: click **Open**.
+
+          **Already have it, and Settings ▸ Updates says the download is signed differently?** Your copy is from before the app had an Apple Developer ID, so it can't install this one itself. Install it by hand, this once: quit Busy Bar Sign and replace it in Applications. Then Settings ▸ Call apps ▸ **Reset and ask again**, switch it on in Accessibility, and allow the calendar if it asks. Updates install themselves again from then on.
+          EOF
+          else
+            cat > first-open.md <<'EOF'
+          **First open:** the app isn't notarised by Apple, so macOS blocks it the first time. Try to open it, then go to System Settings ▸ Privacy & Security, scroll down and click **Open Anyway**. (Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Busy Bar Sign.app"`.)
+          EOF
+          fi
 
       - name: Build the Stream Deck plugin
         run: |
@@ -146,7 +195,7 @@ jobs:
 
           **Install:** download BusyBarSign.zip, double-click to unzip, drag **Busy Bar Sign** to Applications.
 
-          **First open:** the app isn't notarised by Apple, so macOS blocks it the first time. Try to open it, then go to System Settings ▸ Privacy & Security, scroll down and click **Open Anyway**. (Or in Terminal: \`xattr -dr com.apple.quarantine /Applications/Busy\\ Bar\\ Sign.app\`.)
+          $(cat first-open.md)
 
           **Stream Deck:** download BusyBarSign.streamDeckPlugin and double-click it, then drag **Busy Bar Sign ▸ Status** onto a key — and **Mute** and **Leave** for Teams and Zoom meetings (they need Accessibility for Busy Bar Sign; remove the old Teams Meeting Keys plugin). Needs Stream Deck 7.1 or later.
 
@@ -167,7 +216,7 @@ jobs:
 
           **Install:** download BusyBarSign.zip, double-click to unzip, drag **Busy Bar Sign** to Applications (replacing the old one).
 
-          **First open:** the app isn't notarised by Apple, so macOS blocks it the first time. Try to open it, then go to System Settings ▸ Privacy & Security, scroll down and click **Open Anyway**. Allow calendar access when it asks.
+          $(cat first-open.md)
 
           **Stream Deck:** double-click BusyBarSign.streamDeckPlugin to install or update the plugin. New: **Mute** and **Leave** keys for Teams and Zoom (Settings ▸ Call apps; remove the old Teams Meeting Keys plugin).
 

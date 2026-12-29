@@ -475,7 +475,7 @@ private struct UpdatesTab: View {
             Note("This copy is a preview, built from \(pr) to try before it's merged. With Get preview builds on, it takes newer previews and main's releases. Off, it waits for main's next build — or Back to Main Release goes back now.")
         }
         if let problem = updater.installProblem { Warning(text: problem) }
-        Note("Busy Bar Sign looks for a new build every four hours and installs it when you're not on a call or in a meeting: it closes and reopens itself in a second or two, keeping its permissions. Only a build signed with the project's certificate is installed. Get preview builds takes a pull request's build too, before it's merged, to try a change early: one at a time, whichever pull request was pushed last. The Stream Deck plugin's updates are under Stream Deck.")
+        Note("Busy Bar Sign looks for a new build every four hours and installs it when you're not on a call or in a meeting: it closes and reopens itself in a second or two, keeping its permissions. Only a build signed as this one is gets installed. Get preview builds takes a pull request's build too, before it's merged, to try a change early: one at a time, whichever pull request was pushed last. The Stream Deck plugin's updates are under Stream Deck.")
     }
 }
 

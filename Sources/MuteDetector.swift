@@ -110,8 +110,8 @@ final class MuteDetector: ObservableObject {
     }
 
     /// Clears macOS's Accessibility entry for this app, then asks again. An
-    /// entry left by a build signed differently (ad hoc, or before the project's
-    /// certificate) doesn't match this one — switched on in the list, it still
+    /// entry left by a build signed differently (ad hoc, or before the Apple
+    /// Developer ID) doesn't match this one — switched on in the list, it still
     /// says no — and switching it off and on doesn't change that. tccutil only
     /// resets this app's own entry.
     func resetTrust() {

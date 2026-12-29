@@ -9,12 +9,14 @@ import Security
  * a pull request's preview build counts too; turned off on a preview, Back to
  * Main Release installs main's build, though its number is lower.
  *
- * A download is only installed if it's signed with the same certificate as
- * the app that's running (tools/sign.sh): its signature must satisfy this
- * app's own designated requirement. An app signed ad hoc has nothing to
- * match, so it never installs anything. The swap happens after the app
- * quits — the old copy moved aside, the new one put in its place, then
- * opened — and a download made here isn't quarantined, so there's no Open
+ * A download is only installed if it's signed as the app that's running is
+ * (tools/sign.sh) — by the same Apple developer team, or with the project's
+ * own certificate: its signature must satisfy this app's own designated
+ * requirement. An app signed ad hoc has nothing to match, so it never
+ * installs anything. The app makes the swap itself, as macOS may stop
+ * anything but the same developer's apps from changing one: the old copy
+ * moved aside, the new one put in its place. Then it quits and the new one
+ * opens. A download made here isn't quarantined, so there's no Open
  * Anyway. Permissions carry over, as it's the same app to macOS.
  *
  * The Stream Deck plugin can't be installed quietly (Stream Deck always
@@ -176,8 +178,8 @@ final class Updater: ObservableObject {
             case .download: return "The download didn't finish"
             case .unzip: return "The download wouldn't unzip"
             case .notTheApp: return "The download isn't the build expected"
-            case .adHoc: return "This copy isn't signed with the project's certificate, so it can't check an update: download it from the release page"
-            case .signature(let status): return "The download isn't signed with the project's certificate (\(status)), so it wasn't installed"
+            case .adHoc: return "This copy isn't signed with a certificate, so it can't check an update: download it from the release page"
+            case .signature(let status): return "The download is signed differently from this copy (\(status)), so it wasn't installed: download it from the release page"
             }
         }
     }
@@ -208,7 +210,7 @@ final class Updater: ObservableObject {
                 _ = await Self.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
                 try Self.verify(app, build: release.build)
                 phase = .installing
-                try relaunch(replacing: target, with: app)
+                try relaunch(replacing: target, with: app, in: dir)
             } catch {
                 failedBuild = release.build
                 phase = .failed(error.localizedDescription)
@@ -221,8 +223,8 @@ final class Updater: ObservableObject {
         return false
     }
 
-    /// The download must be this app, the build expected, and signed with the
-    /// certificate this one is: it must satisfy this app's designated requirement.
+    /// The download must be this app, the build expected, and signed
+    /// as this one is: it must satisfy this app's designated requirement.
     private static func verify(_ app: URL, build: Int) throws {
         guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
               info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
@@ -250,19 +252,26 @@ final class Updater: ObservableObject {
         guard status == errSecSuccess else { throw UpdateError.signature(status) }
     }
 
-    /// Quits, and leaves a shell to swap the apps once it has, then open the new one.
-    private func relaunch(replacing target: URL, with app: URL) throws {
+    /// Swaps the apps — the old one goes to `dir`, on the same disk, so each move is a rename — then
+    /// quits, leaving a shell to open the new one. If the swap fails, the old one stays, still running.
+    private func relaunch(replacing target: URL, with app: URL, in dir: URL) throws {
+        let fm = FileManager.default
+        let old = dir.appendingPathComponent("Previous.app")
+        try fm.moveItem(at: target, to: old)
+        do {
+            try fm.moveItem(at: app, to: target)
+        } catch {
+            try? fm.moveItem(at: old, to: target)
+            throw error
+        }
         let script = """
         while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.2; done
-        /bin/rm -rf "$2.old"
-        if /bin/mv "$2" "$2.old"; then
-          if /bin/mv "$3" "$2"; then /bin/rm -rf "$2.old"; else /bin/mv "$2.old" "$2"; fi
-        fi
         /usr/bin/open "$2"
+        /bin/rm -rf "$3"
         """
         let swap = Process()
         swap.executableURL = URL(fileURLWithPath: "/bin/sh")
-        swap.arguments = ["-c", script, "busybarsign-update", String(getpid()), target.path, app.path]
+        swap.arguments = ["-c", script, "busybarsign-update", String(getpid()), target.path, dir.path]
         try swap.run()
         NSApp.terminate(nil)
     }

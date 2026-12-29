@@ -61,8 +61,9 @@ simulator's **Stacked layout** button shows this — [more below](#small-screens
 (`BusyBarSign.zip`).
 
 1. Unzip it and drag **Busy Bar Sign** into Applications.
-2. Open it. The first time, macOS says it can't check the app for malicious
-   software, because it isn't notarised by Apple. Click **Done**, then go to
+2. Open it. If the release's notes say it's notarised by Apple, macOS asks
+   once whether to open it: click **Open**. If not ([Signing](#signing)),
+   macOS says it can't check the app for malicious software: click **Done**, then go to
    System Settings ▸ Privacy & Security, scroll down, and click **Open Anyway**.
    (Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Busy Bar Sign.app"`.)
 3. The full-screen display opens on your second monitor, and a **controls
@@ -900,7 +901,7 @@ So from 2.8.9 the app asks as lightly as it can:
 
 - macOS asks once for the permission (System Settings ▸ Privacy & Security ▸
   Accessibility), and keeps it across updates as long as each build is signed
-  with the project's certificate ([Signing](#signing)). If the app says it
+  the same way ([Signing](#signing)). If the app says it
   isn't allowed though Busy Bar Sign is switched on in that list, the entry
   belongs to a build signed differently, and switching it off and on doesn't
   help: press **Reset and ask again** in Settings ▸ Call apps (or remove the
@@ -1067,7 +1068,8 @@ In the code:
 | `Sources/SaverInstaller.swift` | Keeps the screen saver the app carries in `~/Library/Screen Savers`. |
 | `Sources/LocalAPI.swift`, `LocalServer.swift` | The web server on 127.0.0.1 that the Stream Deck plugin and the screen saver ask. |
 | `Sources/Updater.swift`, `UpdateCheck.swift` | Updates: which release is newer, and the download, signature check and swap. |
-| `tools/make-signing-cert.sh`, `tools/sign.sh` | The project's signing certificate, made once, and how CI signs each build with it. |
+| `tools/make-developer-id.sh`, `tools/sign.sh`, `tools/notarize.sh` | Signing with an Apple Developer ID: setting it up, and how CI signs each build and has Apple notarise it. `tools/BusyBarSign.entitlements` is what the app asks of macOS. |
+| `tools/make-signing-cert.sh` | The project's own self-signed certificate, for signing without a Developer ID. |
 | `streamdeck/` | The Stream Deck plugin: `src/key.js` draws the keys with the simulator's engine; `src/live.js` asks the app once a second for every key; `src/status-action.js`, `src/meeting-actions.js` and `src/away-actions.js` handle presses. |
 | `tools/icon/make_icon.py` | Draws the app icon (`Resources/Assets.xcassets`). |
 | `simulator/` | The browser version, where the look and the rules are designed. `day.js` is the sample day the day player and the checks use. |
@@ -1390,11 +1392,13 @@ menu-bar menu has **Check for Updates** too.
   starts with Get preview builds on. Switch it off and it waits for main's
   next build — or **Back to Main Release** installs main's current one now,
   though its number is lower.
-- It only installs a download signed with the project's certificate — the
-  same one as the running copy ([Signing](#signing)) — so the update is the
+- It only installs a download signed as the running copy is
+  ([Signing](#signing)), so the update is the
   same app to macOS and keeps its permissions. A download the app makes
   itself isn't quarantined, so there's no Open Anyway. A copy signed ad hoc
-  (built before the certificate, or locally in Xcode) never installs one.
+  (built before the certificate, or locally in Xcode) never installs one,
+  and one from before the Developer ID can't install the first build with it:
+  install that by hand, once.
 - It needs to be able to replace itself: in Applications, opened from there,
   by someone allowed to change Applications. Otherwise Settings says so, and
   the release page is the way.
@@ -1417,17 +1421,50 @@ menu-bar menu has **Check for Updates** too.
 macOS gives permissions such as Accessibility to an app as it's signed. A
 build signed ad hoc (Xcode's "Sign to Run Locally") is known only by its own
 contents, so every new build is a stranger and has to be allowed again. So
-GitHub signs each build with the project's own certificate
-(`tools/sign.sh`), and macOS knows them all as the same app.
+GitHub signs each build with a certificate (`tools/sign.sh`), and macOS knows
+them all as the same app. Which one depends on the repository's Actions
+secrets:
 
-The certificate is self-signed — made once with
-[`tools/make-signing-cert.sh`](tools/make-signing-cert.sh) and kept in the
-repository's Actions secrets `SIGNING_CERT_P12` and `SIGNING_CERT_PASSWORD`.
-It changes nothing about installing: Apple doesn't vouch for it, so the first
-open still needs **Open Anyway**. Without the secrets, builds are signed ad
-hoc, and the build checks the signing steps with a throwaway
-certificate instead. Whoever has the secrets could sign an app macOS would
-take for Busy Bar Sign, so they stay secret.
+| Secrets | Signed with | First open |
+|---|---|---|
+| `DEVELOPER_ID_P12`, `DEVELOPER_ID_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` — all five | An Apple Developer ID, then notarised by Apple (`tools/notarize.sh`) | **Open** |
+| `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | The project's own self-signed certificate ([`tools/make-signing-cert.sh`](tools/make-signing-cert.sh)) | **Open Anyway** |
+| None | Ad hoc; the build checks signing with a throwaway certificate | **Open Anyway** |
+
+**Setting up the Developer ID**, on a Mac, as the Account Holder of an Apple
+Developer Program membership:
+
+1. `tools/make-developer-id.sh` makes a private key and a certificate
+   request, and opens Apple's page to upload it to: choose **Developer ID
+   Application**, and **G2 Sub-CA** if it asks.
+2. `tools/make-developer-id.sh ~/Downloads/developerID_application.cer` turns
+   the certificate into the first two secrets, and says where the other three
+   come from (an App Store Connect API **team** key).
+3. **Actions ▸ Build Mac app ▸ Run workflow** on `main`.
+
+- **The first build signed with it is installed by hand, once.** A copy
+  signed with the project's own certificate refuses it (Settings ▸ Updates
+  says it's signed differently), and to macOS it's a new app: **Reset and ask
+  again** in Settings ▸ Call apps, and allow the calendar if it asks. After
+  that, updates install themselves and keep their permissions.
+- **Don't go back.** With the Developer ID's secrets gone, builds are signed
+  with the project's own certificate again, and every copy refuses them.
+- **The certificate runs out** (Apple says after a year). Do the two steps
+  again before then and replace the first two secrets. Copies out there keep
+  working, and updating: they go by the developer team, not the certificate.
+- If Apple turns a build down — or the membership has lapsed, or there's a
+  new agreement to accept — the build fails with Apple's reasons and nothing
+  is published.
+- The certificate carries the name on the Apple Developer account, and
+  anyone with the app can read it.
+- Notarising needs the **hardened runtime**, so every signed build has it.
+  It refuses the calendar unless the app says it uses it
+  (`tools/BusyBarSign.entitlements`); anything new that the hardened runtime
+  guards needs adding there. The build opens the signed app and checks it
+  answers before it's published.
+
+Whoever has the secrets could sign an app macOS would take for Busy Bar
+Sign, so they stay secret.
 
 ## Running the checks
 

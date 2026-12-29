@@ -14,6 +14,9 @@
 # you'd like to reuse them; a new certificate later just means one more
 # "Reset and ask again" for everyone.
 #
+# With an Apple Developer ID (tools/make-developer-id.sh) this isn't needed: that's
+# used instead once its secrets are there.
+#
 # It's self-signed: Apple doesn't vouch for it, so the first open still needs
 # Open Anyway, as now. Keep the secrets secret — anyone with them could sign
 # an app macOS would take for Busy Bar Sign.
